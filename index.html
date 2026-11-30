@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CJH VIDEO EDITOR</title>
+
+    <!-- Dark background from the very first frame, so there is no white flash on startup -->
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #0f1115;
+        overflow: hidden;
+      }
+
+      /* Startup screen. React replaces this as soon as the app loads. */
+      .boot-screen {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        color: #e6e8ee;
+        font-family: "Segoe UI", system-ui, sans-serif;
+      }
+
+      .boot-title {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 3px;
+      }
+
+      .boot-sub {
+        font-size: 13px;
+        color: #8b91a1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root">
+      <div class="boot-screen">
+        <div class="boot-title">CJH VIDEO EDITOR</div>
+        <div class="boot-sub">Loading...</div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
