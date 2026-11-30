@@ -1,0 +1,47 @@
+{
+  "name": "cjh-video-editor",
+  "productName": "CJH VIDEO EDITOR",
+  "version": "0.1.0",
+  "description": "CJH VIDEO EDITOR - a professional offline-first video editor for Windows built with Electron, React and FFmpeg.",
+  "main": "electron/main.js",
+  "author": "CJH",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "video-editor",
+    "electron",
+    "react",
+    "ffmpeg",
+    "windows"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n VITE,ELECTRON -c blue,green \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env NODE_ENV=development electron .\"",
+    "build": "vite build",
+    "start": "npm run build && cross-env NODE_ENV=production electron .",
+    "download-ffmpeg": "node scripts/download-ffmpeg.js",
+    "postinstall": "electron-builder install-app-deps",
+    "dist": "npm run build && electron-builder --win --x64",
+    "pack": "npm run build && electron-builder --win --x64 --dir"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "electron-updater": "^6.3.9",
+    "extract-zip": "^2.0.1",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "cross-env": "^7.0.3",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "vite": "^5.4.11",
+    "wait-on": "^8.0.1"
+  }
+}
