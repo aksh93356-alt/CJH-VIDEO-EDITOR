@@ -1,0 +1,289 @@
+/* ============================================================
+   CJH VIDEO EDITOR - Theme
+   Colors, sizes, fonts, animations and base styles shared by
+   the whole interface. Change a value here and it changes
+   everywhere in the editor.
+   ============================================================ */
+
+:root {
+  /* ---------- Background layers (darkest to lightest) ---------- */
+  --bg-app: #0f1115;        /* window background, same as index.html */
+  --bg-panel: #161921;      /* side panels */
+  --bg-panel-alt: #1b1f29;  /* headers and toolbars */
+  --bg-surface: #212633;    /* cards and inputs */
+  --bg-hover: #2a3040;      /* mouse hover */
+  --bg-active: #333b4f;     /* pressed or selected */
+  --bg-overlay: rgba(8, 10, 14, 0.72); /* behind dialogs */
+
+  /* ---------- Borders ---------- */
+  --border-subtle: #232836;
+  --border-default: #2e3547;
+  --border-strong: #424b63;
+
+  /* ---------- Text ---------- */
+  --text-primary: #e6e8ee;
+  --text-secondary: #a4aabb;
+  --text-muted: #6f768a;
+  --text-disabled: #4a5063;
+  --text-on-accent: #ffffff;
+
+  /* ---------- Brand accent (CJH purple-blue) ---------- */
+  --accent: #6c7bff;
+  --accent-hover: #8290ff;
+  --accent-pressed: #5563e6;
+  --accent-soft: rgba(108, 123, 255, 0.16);
+  --accent-border: rgba(108, 123, 255, 0.45);
+
+  /* ---------- Status colors ---------- */
+  --success: #3ecf8e;
+  --warning: #f5b94a;
+  --danger: #ff5c6c;
+  --danger-hover: #ff7886;
+  --info: #4cc2ff;
+
+  /* ---------- Timeline track and clip colors ---------- */
+  --track-video: #4f7cff;
+  --track-audio: #2fbf8f;
+  --track-image: #b06cff;
+  --track-text: #f5a94a;
+  --track-sticker: #ff6c9e;
+  --track-effect: #4cc2c2;
+  --timeline-bg: #12151c;
+  --timeline-ruler: #1b1f29;
+  --timeline-grid: #1f2430;
+  --playhead: #ff5c6c;
+  --snap-line: #f5d84a;
+
+  /* ---------- Fonts ---------- */
+  --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-md: 13px;
+  --font-size-lg: 15px;
+  --font-size-xl: 18px;
+  --font-size-xxl: 24px;
+
+  /* ---------- Spacing ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* ---------- Rounded corners ---------- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  /* ---------- Shadows ---------- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
+
+  /* ---------- Layout sizes ---------- */
+  --toolbar-height: 48px;
+  --statusbar-height: 26px;
+  --panel-header-height: 36px;
+  --track-height: 56px;
+  --track-header-width: 150px;
+  --resizer-size: 5px;
+
+  /* ---------- Animation speeds ---------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --speed-fast: 120ms;
+  --speed-normal: 200ms;
+  --speed-slow: 320ms;
+}
+
+/* ============================================================
+   Base reset
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-md);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The editor is an app, not a web page: no accidental text selection */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+img,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+/* Keyboard focus ring (only shown when using the keyboard) */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+/* ============================================================
+   Scrollbars
+   ============================================================ */
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--bg-active);
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ============================================================
+   Animations used across the editor
+   ============================================================ */
+
+@keyframes cjh-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cjh-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cjh-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cjh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.anim-fade-in {
+  animation: cjh-fade-in var(--speed-normal) var(--ease-out) both;
+}
+
+.anim-slide-up {
+  animation: cjh-slide-up var(--speed-slow) var(--ease-out) both;
+}
+
+.anim-scale-in {
+  animation: cjh-scale-in var(--speed-normal) var(--ease-out) both;
+}
+
+.anim-spin {
+  animation: cjh-spin 0.9s linear infinite;
+}
+
+/* Low-end PC friendly: people who turn off animations in Windows get none */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
