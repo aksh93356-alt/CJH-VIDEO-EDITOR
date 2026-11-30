@@ -1,0 +1,64 @@
+# ============================================
+# CJH VIDEO EDITOR - Windows installer settings
+# Used by: npm run dist   (builds the .exe installer)
+#          npm run pack   (builds an unpacked app folder for testing)
+# ============================================
+
+appId: com.cjh.videoeditor
+productName: CJH VIDEO EDITOR
+copyright: Copyright (c) 2026 CJH VIDEO EDITOR contributors
+
+directories:
+  output: release
+  buildResources: build
+
+# Files packed inside the app
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+
+# Use compression "normal" so the installer builds reasonably fast
+compression: normal
+
+# Native modules (like SQLite) cannot run from inside the archive,
+# so they are unpacked next to it.
+asarUnpack:
+  - "**/node_modules/better-sqlite3/**/*"
+
+# Extra files copied beside the app (not inside the archive).
+# FFmpeg and the built-in effects must be real files on disk.
+extraResources:
+  - from: resources/ffmpeg
+    to: ffmpeg
+    filter:
+      - "**/*"
+  - from: resources/effects
+    to: effects
+  - from: resources/transitions
+    to: transitions
+  - from: resources/stickers
+    to: stickers
+  - from: resources/fonts
+    to: fonts
+  - from: resources/music
+    to: music
+
+# Windows 10 and Windows 11, 64-bit
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: "CJH-VIDEO-EDITOR-Setup-${version}.${ext}"
+
+# The installer wizard
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CJH VIDEO EDITOR
+  deleteAppDataOnUninstall: false
