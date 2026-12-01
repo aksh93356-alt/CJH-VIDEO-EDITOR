@@ -5,11 +5,13 @@
 // timeline and the status bar.
 //
 // New in this version:
-//   - Keyboard shortcuts are switched on (useShortcuts).
-//     Space plays, S splits, Delete deletes, Ctrl+Z undoes...
+//   - The right panel is now the real PropertiesPanel component
+//     (speed, reverse, volume, fades, position, scale, rotation,
+//     opacity, crop, color correction, chroma key, text).
+//   - The old small built-in panel was removed from this file.
 //
-// Later files replace the remaining simple parts (properties
-// panel, fixed panel sizes) with full components.
+// Later files replace the fixed panel sizes with resizable
+// panels and add the effects panel.
 // ============================================================
 
 import React, { useEffect, useState } from 'react';
@@ -18,9 +20,10 @@ import { Undo2, Redo2, FilePlus2, Scissors, Trash2, Type } from 'lucide-react';
 import MediaLibrary from './components/media/MediaLibrary';
 import PreviewPlayer from './components/preview/PreviewPlayer';
 import Timeline from './components/timeline/Timeline';
+import PropertiesPanel from './components/properties/PropertiesPanel';
 import useShortcuts from './hooks/useShortcuts';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
-import { useTimelineStore, selectClips, selectSelectedClipIds } from './store/timelineStore';
+import { useTimelineStore, selectSelectedClipIds } from './store/timelineStore';
 import {
   useHistoryStore,
   startHistoryTracking,
@@ -28,7 +31,6 @@ import {
   selectCanUndo,
   selectCanRedo
 } from './store/historyStore';
-import { formatTimecode } from './utils/timeFormat';
 
 // ------------------------------------------------------------
 // Top toolbar
@@ -122,62 +124,6 @@ function Toolbar() {
 }
 
 // ------------------------------------------------------------
-// Right panel: properties of the selected clip
-// (replaced by the full PropertiesPanel component in File 33)
-// ------------------------------------------------------------
-function PropertiesPanel() {
-  const selectedIds = useTimelineStore(selectSelectedClipIds);
-  const clips = useTimelineStore(selectClips);
-  const fps = useProjectStore((state) => state.project.settings.fps);
-
-  const clip = selectedIds.length === 1 ? clips.find((item) => item.id === selectedIds[0]) : null;
-
-  return (
-    <section className="panel">
-      <div className="tabs">
-        <button className="tab tab-active">Properties</button>
-      </div>
-      <div className="panel-body">
-        {selectedIds.length === 0 && (
-          <div className="empty-state">
-            <div className="empty-state-title">Nothing selected</div>
-            <div>Select a clip on the timeline to see its properties.</div>
-          </div>
-        )}
-
-        {selectedIds.length > 1 && (
-          <div className="empty-state">
-            <div className="empty-state-title">{selectedIds.length} clips selected</div>
-          </div>
-        )}
-
-        {clip && (
-          <div className="section">
-            <div className="section-title">{clip.name || 'Clip'}</div>
-            <div className="field-row">
-              <span className="field-label">Type</span>
-              <span className="badge">{clip.type}</span>
-            </div>
-            <div className="field-row">
-              <span className="field-label">Start</span>
-              <span className="mono">{formatTimecode(clip.start, fps)}</span>
-            </div>
-            <div className="field-row">
-              <span className="field-label">Duration</span>
-              <span className="mono">{formatTimecode(clip.duration, fps)}</span>
-            </div>
-            <div className="field-row">
-              <span className="field-label">Speed</span>
-              <span className="mono">{clip.speed}x</span>
-            </div>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-// ------------------------------------------------------------
 // Bottom status bar
 // ------------------------------------------------------------
 function StatusBar() {
@@ -239,7 +185,7 @@ export default function App() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <PreviewPlayer />
           </div>
-          <div style={{ width: 320, flex: '0 0 320px', borderLeft: '1px solid var(--border-default)' }}>
+          <div style={{ width: 340, flex: '0 0 340px', borderLeft: '1px solid var(--border-default)' }}>
             <PropertiesPanel />
           </div>
         </div>
