@@ -1,16 +1,15 @@
 // ============================================================
 // CJH VIDEO EDITOR - Main screen (App shell)
 // Draws the editor layout: top toolbar, left media library,
-// center preview, right properties panel, bottom timeline and
-// the status bar.
+// center preview player, right properties panel, bottom
+// timeline and the status bar.
 //
 // New in this version:
-//   - The left panel is now the real MediaLibrary component.
-//   - Media can be dragged from the library onto a track.
-//   - New project also clears the media library.
+//   - The center panel is now the real PreviewPlayer component
+//     (Play, Pause, frame stepping, volume, full screen).
 //
-// Later files replace the simple parts (preview, properties,
-// timeline, fixed panel sizes) with full components.
+// Later files replace the simple parts (properties, timeline,
+// fixed panel sizes) with full components.
 // ============================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -27,11 +26,11 @@ import {
   Lock,
   Unlock,
   Eye,
-  EyeOff,
-  Film
+  EyeOff
 } from 'lucide-react';
 
 import MediaLibrary, { MEDIA_DRAG_TYPE } from './components/media/MediaLibrary';
+import PreviewPlayer from './components/preview/PreviewPlayer';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
 import {
   useTimelineStore,
@@ -65,6 +64,7 @@ function Toolbar() {
 
   const handleNew = () => {
     if (isDirty && !window.confirm('Start a new project? Unsaved changes will be lost.')) return;
+    useTimelineStore.getState().setPlaying(false);
     useProjectStore.getState().newProject();
     useTimelineStore.getState().resetTimeline();
     clearHistory();
@@ -140,41 +140,6 @@ function Toolbar() {
         {isDirty ? ' *' : ''}
       </div>
     </header>
-  );
-}
-
-// ------------------------------------------------------------
-// Center: preview (the real player comes with PreviewPlayer.jsx)
-// ------------------------------------------------------------
-function PreviewPanel() {
-  const playhead = useTimelineStore(selectPlayhead);
-  const fps = useProjectStore((state) => state.project.settings.fps);
-  const width = useProjectStore((state) => state.project.settings.width);
-  const height = useProjectStore((state) => state.project.settings.height);
-  const duration = useTimelineStore((state) =>
-    state.clips.reduce((longest, clip) => Math.max(longest, clip.start + clip.duration), 0)
-  );
-
-  return (
-    <section className="preview">
-      <div className="preview-stage">
-        <div
-          className="preview-canvas"
-          style={{ aspectRatio: `${width} / ${height}`, height: '100%', maxHeight: '100%' }}
-        >
-          <div className="preview-empty" style={{ height: '100%', justifyContent: 'center' }}>
-            <Film size={28} />
-            <span>
-              {width} x {height} at {fps} fps
-            </span>
-          </div>
-        </div>
-      </div>
-      <div className="preview-controls">
-        <span className="timecode">{formatTimecode(playhead, fps)}</span>
-        <span className="timecode timecode-total">/ {formatTimecode(duration, fps)}</span>
-      </div>
-    </section>
   );
 }
 
@@ -505,7 +470,7 @@ export default function App() {
             <MediaLibrary />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <PreviewPanel />
+            <PreviewPlayer />
           </div>
           <div style={{ width: 320, flex: '0 0 320px', borderLeft: '1px solid var(--border-default)' }}>
             <PropertiesPanel />
