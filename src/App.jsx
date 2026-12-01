@@ -5,9 +5,8 @@
 // timeline and the status bar.
 //
 // New in this version:
-//   - The bottom panel is now the real Timeline component
-//     (drag and trim clips, scrub, zoom, snapping, waveforms).
-//   - The old built-in timeline code was removed from this file.
+//   - Keyboard shortcuts are switched on (useShortcuts).
+//     Space plays, S splits, Delete deletes, Ctrl+Z undoes...
 //
 // Later files replace the remaining simple parts (properties
 // panel, fixed panel sizes) with full components.
@@ -19,6 +18,7 @@ import { Undo2, Redo2, FilePlus2, Scissors, Trash2, Type } from 'lucide-react';
 import MediaLibrary from './components/media/MediaLibrary';
 import PreviewPlayer from './components/preview/PreviewPlayer';
 import Timeline from './components/timeline/Timeline';
+import useShortcuts from './hooks/useShortcuts';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
 import { useTimelineStore, selectClips, selectSelectedClipIds } from './store/timelineStore';
 import {
@@ -105,7 +105,7 @@ function Toolbar() {
           <Trash2 size={18} />
           <span>Delete</span>
         </button>
-        <button className="btn btn-tool" onClick={handleAddText} title="Add text at playhead">
+        <button className="btn btn-tool" onClick={handleAddText} title="Add text at playhead (T)">
           <Type size={18} />
           <span>Text</span>
         </button>
@@ -123,6 +123,7 @@ function Toolbar() {
 
 // ------------------------------------------------------------
 // Right panel: properties of the selected clip
+// (replaced by the full PropertiesPanel component in File 33)
 // ------------------------------------------------------------
 function PropertiesPanel() {
   const selectedIds = useTimelineStore(selectSelectedClipIds);
@@ -222,6 +223,9 @@ export default function App() {
     const stop = startHistoryTracking();
     return stop;
   }, []);
+
+  // Keyboard shortcuts for the whole editor
+  useShortcuts();
 
   return (
     <div className="app">
