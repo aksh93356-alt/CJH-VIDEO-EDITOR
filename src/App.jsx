@@ -1,12 +1,16 @@
 // ============================================================
 // CJH VIDEO EDITOR - Main screen (App shell)
-// Draws the editor layout: top toolbar, left media panel,
+// Draws the editor layout: top toolbar, left media library,
 // center preview, right properties panel, bottom timeline and
-// the status bar. It is connected to the real stores, so the
-// toolbar, tracks, clips, ruler, playhead and undo/redo already
-// work. Later files replace the simple parts with full
-// components (media library, preview player, properties,
-// resizable panels) and this file will be updated.
+// the status bar.
+//
+// New in this version:
+//   - The left panel is now the real MediaLibrary component.
+//   - Media can be dragged from the library onto a track.
+//   - New project also clears the media library.
+//
+// Later files replace the simple parts (preview, properties,
+// timeline, fixed panel sizes) with full components.
 // ============================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -27,6 +31,7 @@ import {
   Film
 } from 'lucide-react';
 
+import MediaLibrary, { MEDIA_DRAG_TYPE } from './components/media/MediaLibrary';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
 import {
   useTimelineStore,
@@ -44,6 +49,7 @@ import {
   selectCanRedo
 } from './store/historyStore';
 import { buildRulerMarks, formatTimecode } from './utils/timeFormat';
+import { DEFAULT_IMAGE_DURATION } from './utils/fileHelpers';
 
 const TRACK_HEADER_ICON_SIZE = 14;
 
@@ -134,26 +140,6 @@ function Toolbar() {
         {isDirty ? ' *' : ''}
       </div>
     </header>
-  );
-}
-
-// ------------------------------------------------------------
-// Left panel: media library (the full version comes in Phase 4)
-// ------------------------------------------------------------
-function MediaPanel() {
-  return (
-    <section className="panel">
-      <div className="tabs">
-        <button className="tab tab-active">Media</button>
-      </div>
-      <div className="panel-body panel-body-flush">
-        <div className="empty-state">
-          <Film size={28} />
-          <div className="empty-state-title">No media yet</div>
-          <div>Importing videos, images and audio is added in Phase 4.</div>
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -295,6 +281,9 @@ function TimelinePanel() {
   const zoom = useTimelineStore(selectZoom);
   const selectedIds = useTimelineStore(selectSelectedClipIds);
 
+  // The track that a media file is being dragged over
+  const [dropTrackId, setDropTrackId] = useState(null);
+
   const duration = useMemo(
     () => clips.reduce((longest, clip) => Math.max(longest, clip.start + clip.duration), 0),
     [clips]
@@ -317,6 +306,51 @@ function TimelinePanel() {
   const handleClipClick = (event, clipId) => {
     event.stopPropagation();
     useTimelineStore.getState().selectClip(clipId, { additive: event.ctrlKey || event.shiftKey });
+  };
+
+  // ----------------------------------------------------------
+  // Dropping media from the library onto a track
+  // ----------------------------------------------------------
+  const isMediaDrag = (event) =>
+    Array.from(event.dataTransfer.types || []).includes(MEDIA_DRAG_TYPE);
+
+  const handleTrackDragOver = (event, track) => {
+    if (!isMediaDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    if (dropTrackId !== track.id) setDropTrackId(track.id);
+  };
+
+  const handleTrackDrop = (event, track) => {
+    if (!isMediaDrag(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDropTrackId(null);
+
+    let ids = [];
+    try {
+      const data = JSON.parse(event.dataTransfer.getData(MEDIA_DRAG_TYPE));
+      ids = Array.isArray(data.ids) ? data.ids : [];
+    } catch {
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    let time = Math.max(0, (event.clientX - rect.left) / zoom);
+
+    const library = useProjectStore.getState().project.media;
+    const timeline = useTimelineStore.getState();
+
+    for (const id of ids) {
+      const item = library.find((entry) => entry.id === id);
+      if (!item || item.missing) continue;
+
+      const clipId = timeline.addMediaClip(item, { trackId: track.id, start: time });
+      if (clipId) {
+        // Several files dropped together are placed one after another
+        time += item.type === 'image' ? DEFAULT_IMAGE_DURATION : item.duration || 0;
+      }
+    }
   };
 
   const store = useTimelineStore.getState();
@@ -380,9 +414,12 @@ function TimelinePanel() {
                 key={track.id}
                 className={`track ${track.locked ? 'track-locked' : ''} ${
                   track.hidden ? 'track-hidden' : ''
-                }`}
+                } ${dropTrackId === track.id ? 'track-drop-target' : ''}`}
                 style={{ backgroundSize: `${zoom}px 100%` }}
                 onClick={() => useTimelineStore.getState().clearSelection()}
+                onDragOver={(event) => handleTrackDragOver(event, track)}
+                onDragLeave={() => setDropTrackId((current) => (current === track.id ? null : current))}
+                onDrop={(event) => handleTrackDrop(event, track)}
               >
                 {clips
                   .filter((clip) => clip.trackId === track.id)
@@ -418,6 +455,7 @@ function StatusBar() {
   const [info, setInfo] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const clipCount = useTimelineStore((state) => state.clips.length);
+  const mediaCount = useProjectStore((state) => state.project.media.length);
 
   useEffect(() => {
     if (window.cjh) {
@@ -439,6 +477,7 @@ function StatusBar() {
         <span className={`status-dot ${online ? 'status-dot-online' : 'status-dot-offline'}`} />
         {online ? 'Online' : 'Offline mode'}
       </div>
+      <div className="statusbar-item">{mediaCount} media files</div>
       <div className="statusbar-item">{clipCount} clips</div>
       <div className="statusbar-spacer" />
       <div className="statusbar-item">{info ? `Version ${info.version}` : 'Version --'}</div>
@@ -463,7 +502,7 @@ export default function App() {
       <div className="app-body" style={{ flexDirection: 'column' }}>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
           <div style={{ width: 300, flex: '0 0 300px', borderRight: '1px solid var(--border-default)' }}>
-            <MediaPanel />
+            <MediaLibrary />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <PreviewPanel />
