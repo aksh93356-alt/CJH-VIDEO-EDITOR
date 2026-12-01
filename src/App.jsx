@@ -5,41 +5,22 @@
 // timeline and the status bar.
 //
 // New in this version:
-//   - The center panel is now the real PreviewPlayer component
-//     (Play, Pause, frame stepping, volume, full screen).
+//   - The bottom panel is now the real Timeline component
+//     (drag and trim clips, scrub, zoom, snapping, waveforms).
+//   - The old built-in timeline code was removed from this file.
 //
-// Later files replace the simple parts (properties, timeline,
-// fixed panel sizes) with full components.
+// Later files replace the remaining simple parts (properties
+// panel, fixed panel sizes) with full components.
 // ============================================================
 
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Undo2,
-  Redo2,
-  FilePlus2,
-  Scissors,
-  Trash2,
-  Type,
-  Plus,
-  Volume2,
-  VolumeX,
-  Lock,
-  Unlock,
-  Eye,
-  EyeOff
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Undo2, Redo2, FilePlus2, Scissors, Trash2, Type } from 'lucide-react';
 
-import MediaLibrary, { MEDIA_DRAG_TYPE } from './components/media/MediaLibrary';
+import MediaLibrary from './components/media/MediaLibrary';
 import PreviewPlayer from './components/preview/PreviewPlayer';
+import Timeline from './components/timeline/Timeline';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
-import {
-  useTimelineStore,
-  selectTracks,
-  selectClips,
-  selectPlayhead,
-  selectZoom,
-  selectSelectedClipIds
-} from './store/timelineStore';
+import { useTimelineStore, selectClips, selectSelectedClipIds } from './store/timelineStore';
 import {
   useHistoryStore,
   startHistoryTracking,
@@ -47,10 +28,7 @@ import {
   selectCanUndo,
   selectCanRedo
 } from './store/historyStore';
-import { buildRulerMarks, formatTimecode } from './utils/timeFormat';
-import { DEFAULT_IMAGE_DURATION } from './utils/fileHelpers';
-
-const TRACK_HEADER_ICON_SIZE = 14;
+import { formatTimecode } from './utils/timeFormat';
 
 // ------------------------------------------------------------
 // Top toolbar
@@ -199,221 +177,6 @@ function PropertiesPanel() {
 }
 
 // ------------------------------------------------------------
-// Bottom: timeline (tracks, clips, ruler and playhead)
-// ------------------------------------------------------------
-function TrackHeader({ track }) {
-  const update = useTimelineStore.getState().updateTrack;
-  const size = TRACK_HEADER_ICON_SIZE;
-
-  return (
-    <div className="track-header">
-      <span className="track-header-name" title={track.name}>
-        {track.name}
-      </span>
-      <div className="track-header-controls">
-        {track.type !== 'text' && track.type !== 'sticker' && (
-          <button
-            className={`btn btn-icon btn-sm ${track.muted ? 'btn-active' : ''}`}
-            onClick={() => update(track.id, { muted: !track.muted })}
-            title={track.muted ? 'Unmute track' : 'Mute track'}
-          >
-            {track.muted ? <VolumeX size={size} /> : <Volume2 size={size} />}
-          </button>
-        )}
-        <button
-          className={`btn btn-icon btn-sm ${track.locked ? 'btn-active' : ''}`}
-          onClick={() => update(track.id, { locked: !track.locked })}
-          title={track.locked ? 'Unlock track' : 'Lock track'}
-        >
-          {track.locked ? <Lock size={size} /> : <Unlock size={size} />}
-        </button>
-        <button
-          className={`btn btn-icon btn-sm ${track.hidden ? 'btn-active' : ''}`}
-          onClick={() => update(track.id, { hidden: !track.hidden })}
-          title={track.hidden ? 'Show track' : 'Hide track'}
-        >
-          {track.hidden ? <EyeOff size={size} /> : <Eye size={size} />}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function TimelinePanel() {
-  const tracks = useTimelineStore(selectTracks);
-  const clips = useTimelineStore(selectClips);
-  const playhead = useTimelineStore(selectPlayhead);
-  const zoom = useTimelineStore(selectZoom);
-  const selectedIds = useTimelineStore(selectSelectedClipIds);
-
-  // The track that a media file is being dragged over
-  const [dropTrackId, setDropTrackId] = useState(null);
-
-  const duration = useMemo(
-    () => clips.reduce((longest, clip) => Math.max(longest, clip.start + clip.duration), 0),
-    [clips]
-  );
-
-  // The timeline is always a little longer than the video
-  const visibleSeconds = Math.max(30, duration + 10);
-  const contentWidth = Math.ceil(visibleSeconds * zoom);
-  const marks = useMemo(
-    () => buildRulerMarks(0, visibleSeconds, zoom),
-    [visibleSeconds, zoom]
-  );
-
-  const handleRulerClick = (event) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const time = (event.clientX - rect.left) / zoom;
-    useTimelineStore.getState().setPlayhead(time, { snap: true });
-  };
-
-  const handleClipClick = (event, clipId) => {
-    event.stopPropagation();
-    useTimelineStore.getState().selectClip(clipId, { additive: event.ctrlKey || event.shiftKey });
-  };
-
-  // ----------------------------------------------------------
-  // Dropping media from the library onto a track
-  // ----------------------------------------------------------
-  const isMediaDrag = (event) =>
-    Array.from(event.dataTransfer.types || []).includes(MEDIA_DRAG_TYPE);
-
-  const handleTrackDragOver = (event, track) => {
-    if (!isMediaDrag(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    if (dropTrackId !== track.id) setDropTrackId(track.id);
-  };
-
-  const handleTrackDrop = (event, track) => {
-    if (!isMediaDrag(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setDropTrackId(null);
-
-    let ids = [];
-    try {
-      const data = JSON.parse(event.dataTransfer.getData(MEDIA_DRAG_TYPE));
-      ids = Array.isArray(data.ids) ? data.ids : [];
-    } catch {
-      return;
-    }
-
-    const rect = event.currentTarget.getBoundingClientRect();
-    let time = Math.max(0, (event.clientX - rect.left) / zoom);
-
-    const library = useProjectStore.getState().project.media;
-    const timeline = useTimelineStore.getState();
-
-    for (const id of ids) {
-      const item = library.find((entry) => entry.id === id);
-      if (!item || item.missing) continue;
-
-      const clipId = timeline.addMediaClip(item, { trackId: track.id, start: time });
-      if (clipId) {
-        // Several files dropped together are placed one after another
-        time += item.type === 'image' ? DEFAULT_IMAGE_DURATION : item.duration || 0;
-      }
-    }
-  };
-
-  const store = useTimelineStore.getState();
-
-  return (
-    <section className="timeline">
-      <div className="timeline-toolbar">
-        <button className="btn btn-sm" onClick={() => store.addTrack('video')}>
-          <Plus size={14} /> Video track
-        </button>
-        <button className="btn btn-sm" onClick={() => store.addTrack('audio')}>
-          <Plus size={14} /> Audio track
-        </button>
-        <div className="toolbar-spacer" />
-        <div className="timeline-zoom">
-          <button
-            className="btn btn-icon btn-sm"
-            onClick={() => useTimelineStore.getState().zoomOut()}
-            title="Zoom out"
-          >
-            -
-          </button>
-          <span className="mono">{Math.round(zoom)} px/s</span>
-          <button
-            className="btn btn-icon btn-sm"
-            onClick={() => useTimelineStore.getState().zoomIn()}
-            title="Zoom in"
-          >
-            +
-          </button>
-        </div>
-      </div>
-
-      <div className="timeline-body">
-        <div className="timeline-headers">
-          {tracks.map((track) => (
-            <TrackHeader key={track.id} track={track} />
-          ))}
-        </div>
-
-        <div className="timeline-scroll">
-          <div className="timeline-content" style={{ width: contentWidth }}>
-            <div className="timeline-ruler" onClick={handleRulerClick}>
-              {marks.map((mark) => (
-                <React.Fragment key={mark.time}>
-                  <div
-                    className={`ruler-mark ${mark.major ? 'ruler-mark-major' : ''}`}
-                    style={{ left: mark.time * zoom }}
-                  />
-                  {mark.label && (
-                    <div className="ruler-label" style={{ left: mark.time * zoom }}>
-                      {mark.label}
-                    </div>
-                  )}
-                </React.Fragment>
-              ))}
-            </div>
-
-            {tracks.map((track) => (
-              <div
-                key={track.id}
-                className={`track ${track.locked ? 'track-locked' : ''} ${
-                  track.hidden ? 'track-hidden' : ''
-                } ${dropTrackId === track.id ? 'track-drop-target' : ''}`}
-                style={{ backgroundSize: `${zoom}px 100%` }}
-                onClick={() => useTimelineStore.getState().clearSelection()}
-                onDragOver={(event) => handleTrackDragOver(event, track)}
-                onDragLeave={() => setDropTrackId((current) => (current === track.id ? null : current))}
-                onDrop={(event) => handleTrackDrop(event, track)}
-              >
-                {clips
-                  .filter((clip) => clip.trackId === track.id)
-                  .map((clip) => (
-                    <div
-                      key={clip.id}
-                      className={`clip clip-${clip.type} ${
-                        selectedIds.includes(clip.id) ? 'clip-selected' : ''
-                      }`}
-                      style={{ left: clip.start * zoom, width: clip.duration * zoom }}
-                      onClick={(event) => handleClipClick(event, clip.id)}
-                    >
-                      <span className="clip-label">{clip.name || clip.type}</span>
-                    </div>
-                  ))}
-              </div>
-            ))}
-
-            <div className="playhead" style={{ left: playhead * zoom }}>
-              <div className="playhead-head" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// ------------------------------------------------------------
 // Bottom status bar
 // ------------------------------------------------------------
 function StatusBar() {
@@ -484,7 +247,7 @@ export default function App() {
             borderTop: '1px solid var(--border-default)'
           }}
         >
-          <TimelinePanel />
+          <Timeline />
         </div>
       </div>
 
