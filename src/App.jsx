@@ -5,10 +5,10 @@
 // and the status bar.
 //
 // New in this version:
-//   - The right side has two tabs: Properties and Effects.
-//     The Effects tab holds the effects and transitions panel
-//     (EffectsPanel.jsx). Both panels stay loaded when you
-//     switch, so nothing you were doing is lost.
+//   - The right side has three tabs: Edit, Effects and Animate.
+//     Animate holds the keyframe editor (KeyframeEditor.jsx).
+//     All three panels stay loaded when you switch, so nothing
+//     you were doing is lost.
 //
 // Earlier features are unchanged: Open, Save, Save as, recent
 // projects, autosave, crash recovery, shortcuts and messages.
@@ -36,6 +36,7 @@ import PreviewPlayer from './components/preview/PreviewPlayer';
 import Timeline from './components/timeline/Timeline';
 import PropertiesPanel from './components/properties/PropertiesPanel';
 import EffectsPanel from './components/properties/EffectsPanel';
+import KeyframeEditor from './components/properties/KeyframeEditor';
 import useShortcuts from './hooks/useShortcuts';
 import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
@@ -296,36 +297,38 @@ function Toolbar({ onResult }) {
 }
 
 // ------------------------------------------------------------
-// Right side: Properties and Effects tabs
-// Both panels stay mounted and one is hidden, so the Effects
-// panel remembers whether you were on Effects or Transitions.
+// Right side: Edit, Effects and Animate tabs
+// All panels stay mounted and only one is shown, so each panel
+// remembers its own state (for example Effects or Transitions).
 // ------------------------------------------------------------
+const RIGHT_TABS = [
+  { id: 'properties', label: 'Edit', Panel: PropertiesPanel },
+  { id: 'effects', label: 'Effects', Panel: EffectsPanel },
+  { id: 'animate', label: 'Animate', Panel: KeyframeEditor }
+];
+
 function RightPanel() {
   const [tab, setTab] = useState('properties');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div className="tabs" style={{ borderBottom: '1px solid var(--border-default)' }}>
-        <button
-          className={`tab ${tab === 'properties' ? 'tab-active' : ''}`}
-          onClick={() => setTab('properties')}
-        >
-          Edit
-        </button>
-        <button
-          className={`tab ${tab === 'effects' ? 'tab-active' : ''}`}
-          onClick={() => setTab('effects')}
-        >
-          Effects
-        </button>
+        {RIGHT_TABS.map((item) => (
+          <button
+            key={item.id}
+            className={`tab ${tab === item.id ? 'tab-active' : ''}`}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
-      <div style={{ flex: 1, minHeight: 0 }} className={tab === 'properties' ? '' : 'hidden'}>
-        <PropertiesPanel />
-      </div>
-      <div style={{ flex: 1, minHeight: 0 }} className={tab === 'effects' ? '' : 'hidden'}>
-        <EffectsPanel />
-      </div>
+      {RIGHT_TABS.map(({ id, Panel }) => (
+        <div key={id} style={{ flex: 1, minHeight: 0 }} className={tab === id ? '' : 'hidden'}>
+          <Panel />
+        </div>
+      ))}
     </div>
   );
 }
