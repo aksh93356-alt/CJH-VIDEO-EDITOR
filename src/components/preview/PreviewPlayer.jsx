@@ -5,9 +5,17 @@
 // scale, rotation, opacity, crop, color adjustments, fades,
 // speed, reverse, keyframes and text animations.
 //
+// New in this version:
+//   - Effects (Black and white, Sepia, Blur...) are drawn on
+//     video, image and sticker clips.
+//   - Transitions are drawn at the start of video and image
+//     clips (the new clip fades, wipes or slides in).
+//
 // Not shown in the preview (applied by FFmpeg at export time,
-// built in the effects and export phases): transitions, effects,
-// chroma key, and the "temperature" color setting.
+// built in the export phase): chroma key, the "temperature"
+// color setting, and the effects Sharpen, Pixelate, Vignette
+// and Film grain. In the preview a transition changes only the
+// new clip; the exported video blends both clips.
 //
 // Position values (transform x and y) are a percent of the
 // video width and height. 0 is the center.
@@ -31,9 +39,10 @@ import { useProjectStore } from '../../store/projectStore';
 import { useTimelineStore } from '../../store/timelineStore';
 import { clamp, formatTimecode } from '../../utils/timeFormat';
 import { getPlayableUrl } from '../../utils/fileHelpers';
+import { buildEffectsCssFilter, getTransitionPreviewStyle } from '../../engine/effectsCatalog';
 
-// Text animations the preview understands (the properties panel
-// will use this same list).
+// Text animations the preview understands (the properties
+// panel uses this same list).
 export const TEXT_ANIMATIONS = [
   { id: 'none', label: 'None' },
   { id: 'fade', label: 'Fade' },
@@ -119,13 +128,19 @@ function buildTransform(clip, visual, extra = '') {
   return `translate(${visual.x}%, ${visual.y}%) ${extra} rotate(${visual.rotation}deg) scale(${sx}, ${sy})`;
 }
 
-function buildFilter(adjust) {
+// Color settings of the clip, followed by its effects, as one CSS filter
+function buildFilter(clip) {
+  const adjust = clip.adjust;
   const parts = [];
   if (adjust.brightness) parts.push(`brightness(${Math.max(0, 1 + adjust.brightness / 100)})`);
   if (adjust.contrast) parts.push(`contrast(${Math.max(0, 1 + adjust.contrast / 100)})`);
   if (adjust.saturation) parts.push(`saturate(${Math.max(0, 1 + adjust.saturation / 100)})`);
   if (adjust.hue) parts.push(`hue-rotate(${adjust.hue}deg)`);
   if (adjust.blur) parts.push(`blur(${Math.max(0, adjust.blur)}px)`);
+
+  const effects = buildEffectsCssFilter(clip.effects);
+  if (effects) parts.push(effects);
+
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
@@ -133,6 +148,15 @@ function buildClipPath(crop) {
   const { left, top, right, bottom } = crop;
   if (!left && !top && !right && !bottom) return undefined;
   return `inset(${top}% ${right}% ${bottom}% ${left}%)`;
+}
+
+// Style of the incoming clip while its transition runs, or
+// undefined when there is no transition (or it has finished)
+function getClipTransitionStyle(clip, local) {
+  const transition = clip.transitionIn;
+  if (!transition || (clip.type !== 'video' && clip.type !== 'image')) return undefined;
+  if (!(transition.duration > 0) || local >= transition.duration) return undefined;
+  return getTransitionPreviewStyle(transition.type, local / transition.duration);
 }
 
 // What a text animation looks like right now
@@ -176,9 +200,34 @@ function getTextAnimation(clip, local) {
 }
 
 // ------------------------------------------------------------
+// Wrapper that carries the transition style of a clip.
+// It is always present around video and image clips, so the
+// video element is never recreated when a transition starts
+// or ends.
+// ------------------------------------------------------------
+function TransitionWrap({ zIndex, style, children }) {
+  const s = style || {};
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        zIndex,
+        opacity: s.opacity,
+        transform: s.transform,
+        clipPath: s.clipPath,
+        pointerEvents: 'none'
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
 // A video or audio file on the timeline
 // ------------------------------------------------------------
-function MediaLayer({ clip, media, track, local, active, playing, zIndex, masterVolume, masterMuted, fps }) {
+function MediaLayer({ clip, media, track, local, active, playing, masterVolume, masterMuted, fps }) {
   const ref = useRef(null);
   const url = useMemo(() => getPlayableUrl(media.path), [media.path]);
   const isVideo = clip.type === 'video';
@@ -231,12 +280,11 @@ function MediaLayer({ clip, media, track, local, active, playing, zIndex, master
   const style = {
     position: 'absolute',
     inset: 0,
-    zIndex,
     opacity: visual.opacity,
     visibility: active ? 'visible' : 'hidden',
     transform: buildTransform(clip, visual),
     clipPath: buildClipPath(clip.crop),
-    filter: buildFilter(clip.adjust),
+    filter: buildFilter(clip),
     pointerEvents: 'none'
   };
 
@@ -258,7 +306,7 @@ function MediaLayer({ clip, media, track, local, active, playing, zIndex, master
 // ------------------------------------------------------------
 // An image, a sticker, or a text clip
 // ------------------------------------------------------------
-function VisualLayer({ clip, media, local, zIndex }) {
+function VisualLayer({ clip, media, local }) {
   const visual = getVisual(clip, local);
 
   if (clip.type === 'text') {
@@ -275,7 +323,6 @@ function VisualLayer({ clip, media, local, zIndex }) {
         style={{
           position: 'absolute',
           inset: 0,
-          zIndex,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -319,11 +366,10 @@ function VisualLayer({ clip, media, local, zIndex }) {
       style={{
         position: 'absolute',
         inset: 0,
-        zIndex,
         opacity: visual.opacity,
         transform: buildTransform(clip, visual),
         clipPath: buildClipPath(clip.crop),
-        filter: buildFilter(clip.adjust),
+        filter: buildFilter(clip),
         pointerEvents: 'none'
       }}
     >
@@ -456,7 +502,7 @@ export default function PreviewPlayer() {
     const zIndex = tracks.length - trackIndex; // top track draws over the others
     const local = active ? time - clip.start : 0;
 
-    if (clip.type === 'video' || clip.type === 'audio') {
+    if (clip.type === 'audio') {
       if (!active && !upcoming) continue;
       const file = mediaById.get(clip.mediaId);
       if (!file || file.missing) continue;
@@ -469,17 +515,41 @@ export default function PreviewPlayer() {
           local={local}
           active={active}
           playing={isPlaying}
-          zIndex={zIndex}
           masterVolume={masterVolume}
           masterMuted={masterMuted}
           fps={fps}
         />
       );
+    } else if (clip.type === 'video') {
+      if (!active && !upcoming) continue;
+      const file = mediaById.get(clip.mediaId);
+      if (!file || file.missing) continue;
+      layers.push(
+        <TransitionWrap
+          key={clip.id}
+          zIndex={zIndex}
+          style={active ? getClipTransitionStyle(clip, local) : undefined}
+        >
+          <MediaLayer
+            clip={clip}
+            media={file}
+            track={track}
+            local={local}
+            active={active}
+            playing={isPlaying}
+            masterVolume={masterVolume}
+            masterMuted={masterMuted}
+            fps={fps}
+          />
+        </TransitionWrap>
+      );
     } else if (active) {
       const file = clip.type === 'image' ? mediaById.get(clip.mediaId) : null;
       if (clip.type === 'image' && (!file || file.missing)) continue;
       layers.push(
-        <VisualLayer key={clip.id} clip={clip} media={file} local={local} zIndex={zIndex} />
+        <TransitionWrap key={clip.id} zIndex={zIndex} style={getClipTransitionStyle(clip, local)}>
+          <VisualLayer clip={clip} media={file} local={local} />
+        </TransitionWrap>
       );
     }
   }
