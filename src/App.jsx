@@ -1,21 +1,20 @@
 // ============================================================
 // CJH VIDEO EDITOR - Main screen (App shell)
 // Draws the editor layout: top toolbar, left media library,
-// center preview player, right properties panel, bottom
-// timeline and the status bar.
+// center preview player, right side panels, bottom timeline
+// and the status bar.
 //
 // New in this version:
-//   - Open, Save and Save as buttons (Ctrl+O, Ctrl+S,
-//     Ctrl+Shift+S)
-//   - Recent projects menu
-//   - Rename the project in the toolbar
-//   - Autosave is switched on (useAutosave) and the status bar
-//     shows "Autosaved 12:41"
-//   - After a crash, a dialog offers to recover your work
-//   - Messages (toasts) for saved, opened and failed actions
+//   - The right side has two tabs: Properties and Effects.
+//     The Effects tab holds the effects and transitions panel
+//     (EffectsPanel.jsx). Both panels stay loaded when you
+//     switch, so nothing you were doing is lost.
+//
+// Earlier features are unchanged: Open, Save, Save as, recent
+// projects, autosave, crash recovery, shortcuts and messages.
 //
 // Later files replace the fixed panel sizes with resizable
-// panels and add the effects panel.
+// panels.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -36,6 +35,7 @@ import MediaLibrary from './components/media/MediaLibrary';
 import PreviewPlayer from './components/preview/PreviewPlayer';
 import Timeline from './components/timeline/Timeline';
 import PropertiesPanel from './components/properties/PropertiesPanel';
+import EffectsPanel from './components/properties/EffectsPanel';
 import useShortcuts from './hooks/useShortcuts';
 import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
@@ -296,6 +296,41 @@ function Toolbar({ onResult }) {
 }
 
 // ------------------------------------------------------------
+// Right side: Properties and Effects tabs
+// Both panels stay mounted and one is hidden, so the Effects
+// panel remembers whether you were on Effects or Transitions.
+// ------------------------------------------------------------
+function RightPanel() {
+  const [tab, setTab] = useState('properties');
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div className="tabs" style={{ borderBottom: '1px solid var(--border-default)' }}>
+        <button
+          className={`tab ${tab === 'properties' ? 'tab-active' : ''}`}
+          onClick={() => setTab('properties')}
+        >
+          Edit
+        </button>
+        <button
+          className={`tab ${tab === 'effects' ? 'tab-active' : ''}`}
+          onClick={() => setTab('effects')}
+        >
+          Effects
+        </button>
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0 }} className={tab === 'properties' ? '' : 'hidden'}>
+        <PropertiesPanel />
+      </div>
+      <div style={{ flex: 1, minHeight: 0 }} className={tab === 'effects' ? '' : 'hidden'}>
+        <EffectsPanel />
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
 // Crash recovery question (shown at startup)
 // ------------------------------------------------------------
 function RecoveryDialog({ items, onRecover, onDiscard, onClose }) {
@@ -499,7 +534,7 @@ export default function App() {
             <PreviewPlayer />
           </div>
           <div style={{ width: 340, flex: '0 0 340px', borderLeft: '1px solid var(--border-default)' }}>
-            <PropertiesPanel />
+            <RightPanel />
           </div>
         </div>
 
