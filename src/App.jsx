@@ -5,50 +5,208 @@
 // timeline and the status bar.
 //
 // New in this version:
-//   - The right panel is now the real PropertiesPanel component
-//     (speed, reverse, volume, fades, position, scale, rotation,
-//     opacity, crop, color correction, chroma key, text).
-//   - The old small built-in panel was removed from this file.
+//   - Open, Save and Save as buttons (Ctrl+O, Ctrl+S,
+//     Ctrl+Shift+S)
+//   - Recent projects menu
+//   - Rename the project in the toolbar
+//   - Autosave is switched on (useAutosave) and the status bar
+//     shows "Autosaved 12:41"
+//   - After a crash, a dialog offers to recover your work
+//   - Messages (toasts) for saved, opened and failed actions
 //
 // Later files replace the fixed panel sizes with resizable
 // panels and add the effects panel.
 // ============================================================
 
-import React, { useEffect, useState } from 'react';
-import { Undo2, Redo2, FilePlus2, Scissors, Trash2, Type } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Undo2,
+  Redo2,
+  FilePlus2,
+  FolderOpen,
+  Save,
+  FileDown,
+  ChevronDown,
+  Scissors,
+  Trash2,
+  Type
+} from 'lucide-react';
 
 import MediaLibrary from './components/media/MediaLibrary';
 import PreviewPlayer from './components/preview/PreviewPlayer';
 import Timeline from './components/timeline/Timeline';
 import PropertiesPanel from './components/properties/PropertiesPanel';
 import useShortcuts from './hooks/useShortcuts';
+import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
 import { useTimelineStore, selectSelectedClipIds } from './store/timelineStore';
 import {
   useHistoryStore,
   startHistoryTracking,
-  clearHistory,
   selectCanUndo,
   selectCanRedo
 } from './store/historyStore';
+import {
+  startNewProject,
+  openProject,
+  openProjectPath,
+  saveProject,
+  saveProjectAs,
+  findAutosaves,
+  recoverAutosave,
+  discardAutosave
+} from './utils/projectActions';
+
+// ------------------------------------------------------------
+// Project name (click, type, press Enter)
+// ------------------------------------------------------------
+function ProjectName() {
+  const name = useProjectStore(selectProjectName);
+  const isDirty = useProjectStore(selectIsDirty);
+  const [draft, setDraft] = useState(null);
+
+  const commit = () => {
+    if (draft !== null) useProjectStore.getState().setProjectName(draft);
+    setDraft(null);
+  };
+
+  return (
+    <div className="row" title="Project name (click to rename)">
+      <input
+        className="input"
+        type="text"
+        value={draft !== null ? draft : name}
+        style={{ width: 200, height: 26 }}
+        maxLength={120}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') {
+            setDraft(null);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      {isDirty && (
+        <span className="text-muted" title="Unsaved changes">
+          *
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
+// Recent projects menu
+// ------------------------------------------------------------
+function RecentMenu({ onResult }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const wrapperRef = useRef(null);
+
+  const load = async () => {
+    if (!window.cjh) return;
+    try {
+      const result = await window.cjh.invoke('project:getRecent');
+      setItems(result && result.ok ? result.items : []);
+    } catch {
+      setItems([]);
+    }
+  };
+
+  const toggle = () => {
+    if (!open) load();
+    setOpen((value) => !value);
+  };
+
+  // Close when clicking elsewhere
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (event) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [open]);
+
+  const openRecent = async (item) => {
+    setOpen(false);
+    onResult(await openProjectPath(item.path), `Opened ${item.name}`);
+  };
+
+  const clearList = async () => {
+    setOpen(false);
+    if (window.cjh) await window.cjh.invoke('project:clearRecent');
+  };
+
+  return (
+    <div ref={wrapperRef} style={{ position: 'relative' }}>
+      <button className="btn btn-tool" onClick={toggle} title="Recent projects">
+        <ChevronDown size={18} />
+        <span>Recent</span>
+      </button>
+
+      {open && (
+        <div
+          className="context-menu"
+          style={{ position: 'absolute', top: '100%', left: 0, minWidth: 260 }}
+        >
+          {items.length === 0 && (
+            <div className="text-muted" style={{ padding: '6px 8px' }}>
+              No recent projects yet
+            </div>
+          )}
+          {items.map((item) => (
+            <button
+              key={item.path}
+              className="context-menu-item"
+              disabled={!item.exists}
+              title={item.path}
+              onClick={() => openRecent(item)}
+            >
+              <span
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  maxWidth: 220
+                }}
+              >
+                {item.name}
+              </span>
+              {!item.exists && <span className="context-menu-shortcut">missing</span>}
+            </button>
+          ))}
+          {items.length > 0 && (
+            <>
+              <div className="context-menu-divider" />
+              <button className="context-menu-item" onClick={clearList}>
+                Clear list
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ------------------------------------------------------------
 // Top toolbar
 // ------------------------------------------------------------
-function Toolbar() {
-  const projectName = useProjectStore(selectProjectName);
-  const isDirty = useProjectStore(selectIsDirty);
+function Toolbar({ onResult }) {
   const canUndo = useHistoryStore(selectCanUndo);
   const canRedo = useHistoryStore(selectCanRedo);
   const selectedIds = useTimelineStore(selectSelectedClipIds);
 
   const handleNew = () => {
-    if (isDirty && !window.confirm('Start a new project? Unsaved changes will be lost.')) return;
-    useTimelineStore.getState().setPlaying(false);
-    useProjectStore.getState().newProject();
-    useTimelineStore.getState().resetTimeline();
-    clearHistory();
+    if (startNewProject()) onResult({ ok: true }, 'New project started');
   };
+  const handleOpen = async () => onResult(await openProject(), 'Project opened');
+  const handleSave = async () => onResult(await saveProject(), 'Project saved');
+  const handleSaveAs = async () => onResult(await saveProjectAs(), 'Project saved');
 
   const handleSplit = () => useTimelineStore.getState().splitAtPlayhead();
   const handleDelete = () => useTimelineStore.getState().deleteClips(selectedIds);
@@ -65,6 +223,23 @@ function Toolbar() {
         <button className="btn btn-tool" onClick={handleNew} title="New project">
           <FilePlus2 size={18} />
           <span>New</span>
+        </button>
+        <button className="btn btn-tool" onClick={handleOpen} title="Open project (Ctrl+O)">
+          <FolderOpen size={18} />
+          <span>Open</span>
+        </button>
+        <RecentMenu onResult={onResult} />
+        <button className="btn btn-tool" onClick={handleSave} title="Save project (Ctrl+S)">
+          <Save size={18} />
+          <span>Save</span>
+        </button>
+        <button
+          className="btn btn-tool"
+          onClick={handleSaveAs}
+          title="Save as a new file (Ctrl+Shift+S)"
+        >
+          <FileDown size={18} />
+          <span>Save as</span>
         </button>
       </div>
 
@@ -115,18 +290,67 @@ function Toolbar() {
 
       <div className="toolbar-spacer" />
 
-      <div className="toolbar-project-name" title={projectName}>
-        {projectName}
-        {isDirty ? ' *' : ''}
-      </div>
+      <ProjectName />
     </header>
+  );
+}
+
+// ------------------------------------------------------------
+// Crash recovery question (shown at startup)
+// ------------------------------------------------------------
+function RecoveryDialog({ items, onRecover, onDiscard, onClose }) {
+  return (
+    <div className="dialog-overlay">
+      <div className="dialog">
+        <div className="dialog-header">
+          <div className="dialog-title">Recover your work?</div>
+        </div>
+        <div className="dialog-body">
+          <p className="text-secondary" style={{ marginBottom: 'var(--space-3)' }}>
+            The editor did not close normally last time. These automatic backups were found:
+          </p>
+          <div className="column">
+            {items.map((item) => (
+              <div key={item.projectId} className="row">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontWeight: 600,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {item.name}
+                  </div>
+                  <div className="text-muted" style={{ fontSize: 'var(--font-size-xs)' }}>
+                    Saved {new Date(item.savedAt).toLocaleString()}
+                  </div>
+                </div>
+                <button className="btn btn-primary btn-sm" onClick={() => onRecover(item)}>
+                  Recover
+                </button>
+                <button className="btn btn-sm" onClick={() => onDiscard(item)}>
+                  Discard
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="dialog-footer">
+          <button className="btn" onClick={onClose}>
+            Decide later
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
 // ------------------------------------------------------------
 // Bottom status bar
 // ------------------------------------------------------------
-function StatusBar() {
+function StatusBar({ autosave }) {
   const [info, setInfo] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const clipCount = useTimelineStore((state) => state.clips.length);
@@ -154,6 +378,17 @@ function StatusBar() {
       </div>
       <div className="statusbar-item">{mediaCount} media files</div>
       <div className="statusbar-item">{clipCount} clips</div>
+      {autosave.error ? (
+        <div className="statusbar-item text-danger" title={autosave.error}>
+          Autosave failed
+        </div>
+      ) : (
+        autosave.lastAutosaveAt && (
+          <div className="statusbar-item">
+            Autosaved {new Date(autosave.lastAutosaveAt).toLocaleTimeString()}
+          </div>
+        )
+      )}
       <div className="statusbar-spacer" />
       <div className="statusbar-item">{info ? `Version ${info.version}` : 'Version --'}</div>
     </footer>
@@ -164,18 +399,96 @@ function StatusBar() {
 // The whole editor
 // ------------------------------------------------------------
 export default function App() {
+  const [toasts, setToasts] = useState([]);
+  const [recoveries, setRecoveries] = useState([]);
+  const toastCounter = useRef(0);
+
   // Start recording undo/redo steps once, when the app opens
   useEffect(() => {
     const stop = startHistoryTracking();
     return stop;
   }, []);
 
-  // Keyboard shortcuts for the whole editor
+  // Keyboard shortcuts and background autosave
   useShortcuts();
+  const autosave = useAutosave();
+
+  // ----------------------------------------------------------
+  // Messages
+  // ----------------------------------------------------------
+  const showToast = useCallback((text, kind) => {
+    toastCounter.current += 1;
+    const id = toastCounter.current;
+    setToasts((list) => [...list.slice(-3), { id, text, kind }]);
+    setTimeout(() => setToasts((list) => list.filter((item) => item.id !== id)), 4500);
+  }, []);
+
+  // Shows the result of New, Open or Save. Stays silent when the
+  // user closed a dialog without choosing.
+  const handleResult = useCallback(
+    (result, successText) => {
+      if (!result) return;
+      if (!result.ok) showToast(result.message || 'Something went wrong.', 'error');
+      else if (!result.canceled && successText) showToast(successText, 'success');
+    },
+    [showToast]
+  );
+
+  // ----------------------------------------------------------
+  // Ctrl+S, Ctrl+Shift+S, Ctrl+O
+  // (These work even while typing in a text box.)
+  // ----------------------------------------------------------
+  useEffect(() => {
+    const onKeyDown = async (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) return;
+      const key = event.key.toLowerCase();
+
+      if (key === 's') {
+        event.preventDefault();
+        handleResult(
+          event.shiftKey ? await saveProjectAs() : await saveProject(),
+          'Project saved'
+        );
+      } else if (key === 'o') {
+        event.preventDefault();
+        handleResult(await openProject(), 'Project opened');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleResult]);
+
+  // ----------------------------------------------------------
+  // After a crash: look for autosaves when the editor starts
+  // ----------------------------------------------------------
+  useEffect(() => {
+    let cancelled = false;
+    findAutosaves().then((items) => {
+      if (!cancelled && items.length > 0) setRecoveries(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRecover = async (item) => {
+    const result = await recoverAutosave(item.projectId);
+    if (result.ok) {
+      setRecoveries([]);
+      showToast('Project recovered. Save it to keep it.', 'success');
+    } else {
+      showToast(result.message || 'The autosave could not be recovered.', 'error');
+    }
+  };
+
+  const handleDiscard = async (item) => {
+    await discardAutosave(item.projectId);
+    setRecoveries((list) => list.filter((entry) => entry.projectId !== item.projectId));
+  };
 
   return (
     <div className="app">
-      <Toolbar />
+      <Toolbar onResult={handleResult} />
 
       <div className="app-body" style={{ flexDirection: 'column' }}>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
@@ -201,7 +514,24 @@ export default function App() {
         </div>
       </div>
 
-      <StatusBar />
+      <StatusBar autosave={autosave} />
+
+      {recoveries.length > 0 && (
+        <RecoveryDialog
+          items={recoveries}
+          onRecover={handleRecover}
+          onDiscard={handleDiscard}
+          onClose={() => setRecoveries([])}
+        />
+      )}
+
+      <div className="toast-container">
+        {toasts.map((toast) => (
+          <div key={toast.id} className={`toast toast-${toast.kind || 'info'}`}>
+            {toast.text}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
