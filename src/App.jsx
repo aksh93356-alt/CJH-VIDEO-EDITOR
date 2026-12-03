@@ -5,16 +5,16 @@
 // and the status bar.
 //
 // New in this version:
-//   - The right side has three tabs: Edit, Effects and Animate.
-//     Animate holds the keyframe editor (KeyframeEditor.jsx).
-//     All three panels stay loaded when you switch, so nothing
-//     you were doing is lost.
+//   - A fourth right-side tab: Stickers (StickerPanel.jsx).
+//   - Your imported stickers and fonts are loaded when the
+//     editor starts (assetStore.js), and fonts are registered
+//     so text clips can use them.
+//   - An "Import font" button in the toolbar. After importing,
+//     the font appears in the text font list (File 50 adds it
+//     to the Edit panel).
 //
 // Earlier features are unchanged: Open, Save, Save as, recent
 // projects, autosave, crash recovery, shortcuts and messages.
-//
-// Later files replace the fixed panel sizes with resizable
-// panels.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,7 +28,8 @@ import {
   ChevronDown,
   Scissors,
   Trash2,
-  Type
+  Type,
+  FileType
 } from 'lucide-react';
 
 import MediaLibrary from './components/media/MediaLibrary';
@@ -37,10 +38,12 @@ import Timeline from './components/timeline/Timeline';
 import PropertiesPanel from './components/properties/PropertiesPanel';
 import EffectsPanel from './components/properties/EffectsPanel';
 import KeyframeEditor from './components/properties/KeyframeEditor';
+import StickerPanel from './components/assets/StickerPanel';
 import useShortcuts from './hooks/useShortcuts';
 import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
 import { useTimelineStore, selectSelectedClipIds } from './store/timelineStore';
+import { useAssetStore } from './store/assetStore';
 import {
   useHistoryStore,
   startHistoryTracking,
@@ -197,7 +200,7 @@ function RecentMenu({ onResult }) {
 // ------------------------------------------------------------
 // Top toolbar
 // ------------------------------------------------------------
-function Toolbar({ onResult }) {
+function Toolbar({ onResult, onImportFont }) {
   const canUndo = useHistoryStore(selectCanUndo);
   const canRedo = useHistoryStore(selectCanRedo);
   const selectedIds = useTimelineStore(selectSelectedClipIds);
@@ -287,6 +290,14 @@ function Toolbar({ onResult }) {
           <Type size={18} />
           <span>Text</span>
         </button>
+        <button
+          className="btn btn-tool"
+          onClick={onImportFont}
+          title="Import your own font (TTF or OTF) for text clips"
+        >
+          <FileType size={18} />
+          <span>Font</span>
+        </button>
       </div>
 
       <div className="toolbar-spacer" />
@@ -297,14 +308,15 @@ function Toolbar({ onResult }) {
 }
 
 // ------------------------------------------------------------
-// Right side: Edit, Effects and Animate tabs
+// Right side: Edit, Effects, Animate and Stickers tabs
 // All panels stay mounted and only one is shown, so each panel
 // remembers its own state (for example Effects or Transitions).
 // ------------------------------------------------------------
 const RIGHT_TABS = [
   { id: 'properties', label: 'Edit', Panel: PropertiesPanel },
   { id: 'effects', label: 'Effects', Panel: EffectsPanel },
-  { id: 'animate', label: 'Animate', Panel: KeyframeEditor }
+  { id: 'animate', label: 'Animate', Panel: KeyframeEditor },
+  { id: 'stickers', label: 'Stickers', Panel: StickerPanel }
 ];
 
 function RightPanel() {
@@ -447,6 +459,11 @@ export default function App() {
     return stop;
   }, []);
 
+  // Load the installed stickers and fonts once, when the app opens
+  useEffect(() => {
+    useAssetStore.getState().loadAssets();
+  }, []);
+
   // Keyboard shortcuts and background autosave
   useShortcuts();
   const autosave = useAutosave();
@@ -471,6 +488,28 @@ export default function App() {
     },
     [showToast]
   );
+
+  // ----------------------------------------------------------
+  // Import a font (toolbar button)
+  // ----------------------------------------------------------
+  const handleImportFont = useCallback(async () => {
+    const result = await useAssetStore.getState().importAssets('font');
+    if (!result.ok) {
+      showToast(result.message || 'The font could not be imported.', 'error');
+      return;
+    }
+    if (result.canceled) return;
+
+    if (result.added > 0) {
+      showToast(
+        result.added === 1 ? 'Font imported.' : `${result.added} fonts imported.`,
+        'success'
+      );
+    } else if (result.errors.length === 0) {
+      showToast('That font was already in your library.', 'warning');
+    }
+    for (const message of result.errors.slice(0, 2)) showToast(message, 'error');
+  }, [showToast]);
 
   // ----------------------------------------------------------
   // Ctrl+S, Ctrl+Shift+S, Ctrl+O
@@ -526,7 +565,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Toolbar onResult={handleResult} />
+      <Toolbar onResult={handleResult} onImportFont={handleImportFont} />
 
       <div className="app-body" style={{ flexDirection: 'column' }}>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
