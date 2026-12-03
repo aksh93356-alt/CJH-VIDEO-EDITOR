@@ -5,11 +5,12 @@
 // and the status bar.
 //
 // New in this version:
-//   - A fifth right-side tab: Record (VoiceOverRecorder.jsx).
+//   - A sixth right-side tab: Audio (AudioMixer.jsx).
+//   - The right panel is wider (400 px), so all six tabs fit.
 //
 // Earlier features are unchanged: Open, Save, Save as, recent
 // projects, autosave, crash recovery, shortcuts, stickers,
-// fonts, effects, animation and messages.
+// fonts, effects, animation, voice-over and messages.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,6 +36,7 @@ import EffectsPanel from './components/properties/EffectsPanel';
 import KeyframeEditor from './components/properties/KeyframeEditor';
 import StickerPanel from './components/assets/StickerPanel';
 import VoiceOverRecorder from './components/audio/VoiceOverRecorder';
+import AudioMixer from './components/audio/AudioMixer';
 import useShortcuts from './hooks/useShortcuts';
 import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
@@ -304,7 +306,7 @@ function Toolbar({ onResult, onImportFont }) {
 }
 
 // ------------------------------------------------------------
-// Right side: Edit, Effects, Animate, Stickers and Record tabs
+// Right side: Edit, Effects, Animate, Stickers, Record, Audio
 // All panels stay mounted and only one is shown, so each panel
 // remembers its own state (for example Effects or Transitions).
 // ------------------------------------------------------------
@@ -313,7 +315,8 @@ const RIGHT_TABS = [
   { id: 'effects', label: 'Effects', Panel: EffectsPanel },
   { id: 'animate', label: 'Animate', Panel: KeyframeEditor },
   { id: 'stickers', label: 'Stickers', Panel: StickerPanel },
-  { id: 'record', label: 'Record', Panel: VoiceOverRecorder }
+  { id: 'record', label: 'Record', Panel: VoiceOverRecorder },
+  { id: 'audio', label: 'Audio', Panel: AudioMixer }
 ];
 
 function RightPanel() {
@@ -572,7 +575,7 @@ export default function App() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <PreviewPlayer />
           </div>
-          <div style={{ width: 340, flex: '0 0 340px', borderLeft: '1px solid var(--border-default)' }}>
+          <div style={{ width: 400, flex: '0 0 400px', borderLeft: '1px solid var(--border-default)' }}>
             <RightPanel />
           </div>
         </div>
