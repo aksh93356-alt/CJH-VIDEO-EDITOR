@@ -1,5 +1,5 @@
 // ============================================================
-// CJH VIDEO EDITOR - Properties panel (right side)
+// CJH VIDEO EDITOR - Properties panel (right side, "Edit" tab)
 // Select ONE clip on the timeline to edit it:
 //   - name and start time
 //   - speed, slow motion and reverse (video and audio)
@@ -10,6 +10,9 @@
 //     temperature, hue and blur
 //   - chroma key (green screen)
 //   - text: content, font, size, colors, outline, animations
+//
+// New in this version: the text font list also shows the fonts
+// you imported with the Font button (assetStore.js).
 //
 // With nothing selected, it shows the project settings: video
 // shape (16:9, 9:16...), frame rate and background color.
@@ -40,6 +43,7 @@ import {
   ALLOWED_FPS
 } from '../../store/projectStore';
 import { useTimelineStore, MIN_SPEED, MAX_SPEED } from '../../store/timelineStore';
+import { useAssetStore, selectFontFamilies } from '../../store/assetStore';
 import { TEXT_ANIMATIONS } from '../preview/PreviewPlayer';
 import { clamp, formatTimecode } from '../../utils/timeFormat';
 
@@ -267,9 +271,13 @@ function ProjectSettings() {
 function TextSection({ clip, set }) {
   const text = clip.text;
   const setText = (changes) => set({ text: changes });
-  const fonts = FONT_FAMILIES.includes(text.fontFamily)
-    ? FONT_FAMILIES
-    : [text.fontFamily, ...FONT_FAMILIES];
+
+  // Your imported fonts come first, then the common Windows fonts
+  const importedFonts = useAssetStore(selectFontFamilies);
+  const known = new Set([...importedFonts, ...FONT_FAMILIES]);
+  const fonts = known.has(text.fontFamily)
+    ? [...importedFonts, ...FONT_FAMILIES]
+    : [text.fontFamily, ...importedFonts, ...FONT_FAMILIES];
 
   return (
     <>
@@ -288,11 +296,24 @@ function TextSection({ clip, set }) {
           value={text.fontFamily}
           onChange={(fontFamily) => setText({ fontFamily })}
         >
-          {fonts.map((font) => (
-            <option key={font} value={font}>
-              {font}
-            </option>
-          ))}
+          {importedFonts.length > 0 && (
+            <optgroup label="Your fonts">
+              {importedFonts.map((font) => (
+                <option key={`mine-${font}`} value={font}>
+                  {font}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          <optgroup label="Windows fonts">
+            {fonts
+              .filter((font) => !importedFonts.includes(font))
+              .map((font) => (
+                <option key={font} value={font}>
+                  {font}
+                </option>
+              ))}
+          </optgroup>
         </SelectField>
 
         <SliderField
