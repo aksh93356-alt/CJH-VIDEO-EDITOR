@@ -5,16 +5,11 @@
 // and the status bar.
 //
 // New in this version:
-//   - A fourth right-side tab: Stickers (StickerPanel.jsx).
-//   - Your imported stickers and fonts are loaded when the
-//     editor starts (assetStore.js), and fonts are registered
-//     so text clips can use them.
-//   - An "Import font" button in the toolbar. After importing,
-//     the font appears in the text font list (File 50 adds it
-//     to the Edit panel).
+//   - A fifth right-side tab: Record (VoiceOverRecorder.jsx).
 //
 // Earlier features are unchanged: Open, Save, Save as, recent
-// projects, autosave, crash recovery, shortcuts and messages.
+// projects, autosave, crash recovery, shortcuts, stickers,
+// fonts, effects, animation and messages.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,6 +34,7 @@ import PropertiesPanel from './components/properties/PropertiesPanel';
 import EffectsPanel from './components/properties/EffectsPanel';
 import KeyframeEditor from './components/properties/KeyframeEditor';
 import StickerPanel from './components/assets/StickerPanel';
+import VoiceOverRecorder from './components/audio/VoiceOverRecorder';
 import useShortcuts from './hooks/useShortcuts';
 import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
@@ -308,7 +304,7 @@ function Toolbar({ onResult, onImportFont }) {
 }
 
 // ------------------------------------------------------------
-// Right side: Edit, Effects, Animate and Stickers tabs
+// Right side: Edit, Effects, Animate, Stickers and Record tabs
 // All panels stay mounted and only one is shown, so each panel
 // remembers its own state (for example Effects or Transitions).
 // ------------------------------------------------------------
@@ -316,7 +312,8 @@ const RIGHT_TABS = [
   { id: 'properties', label: 'Edit', Panel: PropertiesPanel },
   { id: 'effects', label: 'Effects', Panel: EffectsPanel },
   { id: 'animate', label: 'Animate', Panel: KeyframeEditor },
-  { id: 'stickers', label: 'Stickers', Panel: StickerPanel }
+  { id: 'stickers', label: 'Stickers', Panel: StickerPanel },
+  { id: 'record', label: 'Record', Panel: VoiceOverRecorder }
 ];
 
 function RightPanel() {
