@@ -10,6 +10,9 @@
 //   media:import           imports files by path (drag and drop)
 //   media:checkFiles       finds files that were moved or deleted
 //   media:pickReplacement  file picker for relinking a missing file
+//   media:saveRecording    NEW: saves a voice-over recording made
+//                          with the microphone, converts it to WAV
+//                          and imports it
 //
 // While files are imported, the main process sends progress
 // messages on the channel "media:importProgress".
@@ -43,6 +46,7 @@ const FILE_FILTERS = [
 ];
 
 const MAX_FILES_PER_IMPORT = 200;
+const MAX_RECORDING_BYTES = 300 * 1024 * 1024; // far more than an hour of voice
 
 // Imports run one after another. Two imports at the same time
 // would make an old PC slow, so the second waits for the first.
@@ -52,6 +56,19 @@ function runInQueue(task) {
   const result = queue.then(task, task);
   queue = result.catch(() => {});
   return result;
+}
+
+function pad(number) {
+  return String(number).padStart(2, '0');
+}
+
+// "Voice-over 2026-12-03 14-05-09"
+function recordingName() {
+  const d = new Date();
+  return (
+    `Voice-over ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`
+  );
 }
 
 function register({ ipcMain, app, log, paths, getMainWindow }) {
@@ -203,6 +220,75 @@ function register({ ipcMain, app, log, paths, getMainWindow }) {
     } catch (error) {
       log('media:pickReplacement failed:', error);
       return { ok: false, canceled: false, path: '', message: error.message };
+    }
+  });
+
+  // ----------------------------------------------------------
+  // media:saveRecording  { data, mimeType }  ->  { ok, item }
+  // "data" is the recording made with the microphone (WebM or
+  // Ogg). It is saved in userData/recordings, converted to a
+  // mono 48 kHz WAV file (WAV always has a correct length, which
+  // microphone recordings in WebM do not), and imported, so the
+  // result can go straight into projectStore.addMedia().
+  // ----------------------------------------------------------
+  ipcMain.handle('media:saveRecording', async (_event, payload) => {
+    let rawPath = '';
+    try {
+      const raw = payload && payload.data;
+      if (!raw || !(raw instanceof Uint8Array || raw instanceof ArrayBuffer)) {
+        return { ok: false, message: 'No recording was received.' };
+      }
+      const buffer = Buffer.from(raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
+      if (buffer.length < 1000) {
+        return { ok: false, message: 'The recording is empty. Check your microphone.' };
+      }
+      if (buffer.length > MAX_RECORDING_BYTES) {
+        return { ok: false, message: 'The recording is too large.' };
+      }
+
+      const folder = path.join(paths.userData, 'recordings');
+      fs.mkdirSync(folder, { recursive: true });
+
+      const name = recordingName();
+      const mime = String((payload && payload.mimeType) || '');
+      rawPath = path.join(folder, `${name}.raw${mime.includes('ogg') ? '.ogg' : '.webm'}`);
+      const wavPath = path.join(folder, `${name}.wav`);
+      fs.writeFileSync(rawPath, buffer);
+
+      const item = await runInQueue(async () => {
+        const job = ffmpegService.runFfmpeg([
+          '-i',
+          rawPath,
+          '-vn',
+          '-ac',
+          '1',
+          '-ar',
+          '48000',
+          '-c:a',
+          'pcm_s16le',
+          wavPath
+        ]);
+        await job.promise;
+        return ffmpegService.importFile(wavPath);
+      });
+
+      return { ok: true, item };
+    } catch (error) {
+      log('media:saveRecording failed:', error);
+      return {
+        ok: false,
+        code: error.code || 'RECORDING_FAILED',
+        message: error.message || 'The recording could not be saved.'
+      };
+    } finally {
+      // The raw microphone file is not needed after conversion
+      if (rawPath) {
+        try {
+          fs.unlinkSync(rawPath);
+        } catch {
+          // already gone
+        }
+      }
     }
   });
 }
