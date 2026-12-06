@@ -5,12 +5,13 @@
 // and the status bar.
 //
 // New in this version:
-//   - A sixth right-side tab: Audio (AudioMixer.jsx).
-//   - The right panel is wider (400 px), so all six tabs fit.
+//   - An Export button in the toolbar (and Ctrl+E) that opens
+//     the export dialog (ExportDialog.jsx).
 //
 // Earlier features are unchanged: Open, Save, Save as, recent
 // projects, autosave, crash recovery, shortcuts, stickers,
-// fonts, effects, animation, voice-over and messages.
+// fonts, effects, animation, voice-over, audio mixer and
+// messages.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,7 +26,8 @@ import {
   Scissors,
   Trash2,
   Type,
-  FileType
+  FileType,
+  Download
 } from 'lucide-react';
 
 import MediaLibrary from './components/media/MediaLibrary';
@@ -37,6 +39,7 @@ import KeyframeEditor from './components/properties/KeyframeEditor';
 import StickerPanel from './components/assets/StickerPanel';
 import VoiceOverRecorder from './components/audio/VoiceOverRecorder';
 import AudioMixer from './components/audio/AudioMixer';
+import ExportDialog from './components/export/ExportDialog';
 import useShortcuts from './hooks/useShortcuts';
 import useAutosave from './hooks/useAutosave';
 import { useProjectStore, selectProjectName, selectIsDirty } from './store/projectStore';
@@ -198,7 +201,7 @@ function RecentMenu({ onResult }) {
 // ------------------------------------------------------------
 // Top toolbar
 // ------------------------------------------------------------
-function Toolbar({ onResult, onImportFont }) {
+function Toolbar({ onResult, onImportFont, onExport }) {
   const canUndo = useHistoryStore(selectCanUndo);
   const canRedo = useHistoryStore(selectCanRedo);
   const selectedIds = useTimelineStore(selectSelectedClipIds);
@@ -301,6 +304,11 @@ function Toolbar({ onResult, onImportFont }) {
       <div className="toolbar-spacer" />
 
       <ProjectName />
+
+      <button className="btn btn-primary" onClick={onExport} title="Export video (Ctrl+E)">
+        <Download size={16} />
+        Export
+      </button>
     </header>
   );
 }
@@ -451,6 +459,7 @@ function StatusBar({ autosave }) {
 export default function App() {
   const [toasts, setToasts] = useState([]);
   const [recoveries, setRecoveries] = useState([]);
+  const [exportOpen, setExportOpen] = useState(false);
   const toastCounter = useRef(0);
 
   // Start recording undo/redo steps once, when the app opens
@@ -490,6 +499,20 @@ export default function App() {
   );
 
   // ----------------------------------------------------------
+  // Export
+  // ----------------------------------------------------------
+  const openExport = useCallback(() => {
+    if (useTimelineStore.getState().getTimelineDuration() <= 0) {
+      showToast('Add a clip to the timeline before exporting.', 'warning');
+      return;
+    }
+    useTimelineStore.getState().setPlaying(false);
+    setExportOpen(true);
+  }, [showToast]);
+
+  const closeExport = useCallback(() => setExportOpen(false), []);
+
+  // ----------------------------------------------------------
   // Import a font (toolbar button)
   // ----------------------------------------------------------
   const handleImportFont = useCallback(async () => {
@@ -512,7 +535,7 @@ export default function App() {
   }, [showToast]);
 
   // ----------------------------------------------------------
-  // Ctrl+S, Ctrl+Shift+S, Ctrl+O
+  // Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+E
   // (These work even while typing in a text box.)
   // ----------------------------------------------------------
   useEffect(() => {
@@ -529,11 +552,14 @@ export default function App() {
       } else if (key === 'o') {
         event.preventDefault();
         handleResult(await openProject(), 'Project opened');
+      } else if (key === 'e') {
+        event.preventDefault();
+        openExport();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleResult]);
+  }, [handleResult, openExport]);
 
   // ----------------------------------------------------------
   // After a crash: look for autosaves when the editor starts
@@ -565,7 +591,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Toolbar onResult={handleResult} onImportFont={handleImportFont} />
+      <Toolbar onResult={handleResult} onImportFont={handleImportFont} onExport={openExport} />
 
       <div className="app-body" style={{ flexDirection: 'column' }}>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
@@ -592,6 +618,8 @@ export default function App() {
       </div>
 
       <StatusBar autosave={autosave} />
+
+      <ExportDialog open={exportOpen} onClose={closeExport} />
 
       {recoveries.length > 0 && (
         <RecoveryDialog
