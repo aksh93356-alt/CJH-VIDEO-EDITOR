@@ -5,13 +5,14 @@
 // and the status bar.
 //
 // New in this version:
-//   - An Export button in the toolbar (and Ctrl+E) that opens
-//     the export dialog (ExportDialog.jsx).
+//   - An Assets button in the toolbar that opens the Asset
+//     manager (AssetManager.jsx): download packs, import your
+//     own stickers, fonts and music.
 //
 // Earlier features are unchanged: Open, Save, Save as, recent
 // projects, autosave, crash recovery, shortcuts, stickers,
-// fonts, effects, animation, voice-over, audio mixer and
-// messages.
+// fonts, effects, animation, voice-over, audio mixer, export
+// and messages.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,6 +28,7 @@ import {
   Trash2,
   Type,
   FileType,
+  Package,
   Download
 } from 'lucide-react';
 
@@ -37,6 +39,7 @@ import PropertiesPanel from './components/properties/PropertiesPanel';
 import EffectsPanel from './components/properties/EffectsPanel';
 import KeyframeEditor from './components/properties/KeyframeEditor';
 import StickerPanel from './components/assets/StickerPanel';
+import AssetManager from './components/assets/AssetManager';
 import VoiceOverRecorder from './components/audio/VoiceOverRecorder';
 import AudioMixer from './components/audio/AudioMixer';
 import ExportDialog from './components/export/ExportDialog';
@@ -201,7 +204,7 @@ function RecentMenu({ onResult }) {
 // ------------------------------------------------------------
 // Top toolbar
 // ------------------------------------------------------------
-function Toolbar({ onResult, onImportFont, onExport }) {
+function Toolbar({ onResult, onImportFont, onAssets, onExport }) {
   const canUndo = useHistoryStore(selectCanUndo);
   const canRedo = useHistoryStore(selectCanRedo);
   const selectedIds = useTimelineStore(selectSelectedClipIds);
@@ -298,6 +301,14 @@ function Toolbar({ onResult, onImportFont, onExport }) {
         >
           <FileType size={18} />
           <span>Font</span>
+        </button>
+        <button
+          className="btn btn-tool"
+          onClick={onAssets}
+          title="Assets: download packs, import stickers, fonts and music"
+        >
+          <Package size={18} />
+          <span>Assets</span>
         </button>
       </div>
 
@@ -460,6 +471,7 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const [recoveries, setRecoveries] = useState([]);
   const [exportOpen, setExportOpen] = useState(false);
+  const [assetsOpen, setAssetsOpen] = useState(false);
   const toastCounter = useRef(0);
 
   // Start recording undo/redo steps once, when the app opens
@@ -468,7 +480,7 @@ export default function App() {
     return stop;
   }, []);
 
-  // Load the installed stickers and fonts once, when the app opens
+  // Load the installed stickers, fonts and music once, when the app opens
   useEffect(() => {
     useAssetStore.getState().loadAssets();
   }, []);
@@ -499,7 +511,7 @@ export default function App() {
   );
 
   // ----------------------------------------------------------
-  // Export
+  // Export and Assets windows
   // ----------------------------------------------------------
   const openExport = useCallback(() => {
     if (useTimelineStore.getState().getTimelineDuration() <= 0) {
@@ -511,6 +523,13 @@ export default function App() {
   }, [showToast]);
 
   const closeExport = useCallback(() => setExportOpen(false), []);
+
+  const openAssets = useCallback(() => {
+    useTimelineStore.getState().setPlaying(false);
+    setAssetsOpen(true);
+  }, []);
+
+  const closeAssets = useCallback(() => setAssetsOpen(false), []);
 
   // ----------------------------------------------------------
   // Import a font (toolbar button)
@@ -591,7 +610,12 @@ export default function App() {
 
   return (
     <div className="app">
-      <Toolbar onResult={handleResult} onImportFont={handleImportFont} onExport={openExport} />
+      <Toolbar
+        onResult={handleResult}
+        onImportFont={handleImportFont}
+        onAssets={openAssets}
+        onExport={openExport}
+      />
 
       <div className="app-body" style={{ flexDirection: 'column' }}>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
@@ -620,6 +644,7 @@ export default function App() {
       <StatusBar autosave={autosave} />
 
       <ExportDialog open={exportOpen} onClose={closeExport} />
+      <AssetManager open={assetsOpen} onClose={closeAssets} />
 
       {recoveries.length > 0 && (
         <RecoveryDialog
